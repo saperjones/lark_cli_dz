@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DZ-Lark</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --accent: #1f6feb;
+      --accent-hover: #388bfd;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --success: #3fb950;
+      --error: #f85149;
+      --warn: #d29922;
+      --prompt: #58a6ff;
+      --ai: #bc8cff;
+      --tool: #ffa657;
+      --font: -apple-system, 'Segoe UI', sans-serif;
+      --font-mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 17px; font-weight: 800; letter-spacing: -0.3px;
+      font-family: var(--font);
+      color: var(--text);
+      user-select: none;
+    }
+    .logo-icon {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: linear-gradient(135deg, #1f6feb 0%, #bc8cff 100%);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; flex-shrink: 0;
+      box-shadow: 0 2px 8px #1f6feb44;
+    }
+    .logo-dz { color: var(--accent-hover); }
+    .logo-sep { color: var(--border); font-weight: 300; margin: 0 1px; }
+    .logo-lark { color: var(--text); }
+
+    /* Mode toggle */
+    .mode-toggle {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-left: 8px;
+    }
+    .mode-btn {
+      padding: 4px 14px;
+      border: none;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: background 0.15s, color 0.15s;
+    }
+    .mode-btn.active { background: var(--accent); color: #fff; }
+    .mode-btn:hover:not(.active) { color: var(--text); }
+
+    .spacer { flex: 1; }
+
+    /* API key */
+    #api-key-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #api-key-input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 3px 8px;
+      width: 200px;
+      outline: none;
+      font-family: var(--font-mono);
+    }
+    #api-key-input:focus { border-color: var(--accent); color: var(--text); }
+    .key-label { font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--error); transition: background 0.3s; }
+    .status-dot.connected { background: var(--success); }
+    #status-label { font-size: 11px; color: var(--muted); }
+
+    /* ── Layout ── */
+    .layout { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── Sidebar ── */
+    aside {
+      width: 200px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+    }
+    aside::-webkit-scrollbar { width: 4px; }
+    aside::-webkit-scrollbar-thumb { background: var(--border); }
+    .sidebar-section { padding: 8px 8px 4px; }
+    .sidebar-title { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); padding: 6px 6px 2px; }
+    .cmd-btn {
+      display: block; width: 100%; text-align: left;
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; padding: 4px 8px; border-radius: 4px;
+      font-size: 12px; font-family: var(--font-mono);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: background 0.12s, color 0.12s;
+    }
+    .cmd-btn:hover { background: #21262d; color: var(--text); }
+
+    /* AI suggestion chips */
+    .ai-chip {
+      display: inline-block; background: #1f2d42; border: 1px solid #1f6feb44;
+      color: var(--prompt); border-radius: 12px; padding: 3px 10px;
+      font-size: 12px; cursor: pointer; margin: 2px 2px 2px 0; transition: background 0.12s;
+    }
+    .ai-chip:hover { background: #1f3352; }
+    .chips-wrap { padding: 6px 8px 8px; }
+
+    /* ── Main ── */
+    main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+
+    /* ── Output / Chat area ── */
+    #output {
+      flex: 1; overflow-y: auto; padding: 12px 16px;
+      font-size: 13px; line-height: 1.6;
+    }
+    #output::-webkit-scrollbar { width: 6px; }
+    #output::-webkit-scrollbar-track { background: transparent; }
+    #output::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* CLI mode lines */
+    .line { margin-bottom: 1px; word-break: break-word; }
+    .line.prompt { color: var(--prompt); font-weight: 600; font-family: var(--font-mono); margin-top: 10px; }
+    .line.output { color: var(--text); white-space: pre-wrap; font-family: var(--font-mono); }
+    .line.error-line { color: var(--error); white-space: pre-wrap; font-family: var(--font-mono); }
+    .line.info { color: var(--muted); font-style: italic; }
+
+    /* AI chat bubbles */
+    .msg { margin: 10px 0; }
+    .msg-user {
+      background: #1f3352;
+      border: 1px solid #1f6feb44;
+      border-radius: 12px 12px 4px 12px;
+      padding: 10px 14px;
+      max-width: 85%;
+      margin-left: auto;
+      color: var(--text);
+    }
+    .msg-ai {
+      max-width: 90%;
+    }
+    .msg-ai-content {
+      color: var(--text);
+      line-height: 1.7;
+    }
+    .msg-ai-content p { margin-bottom: 8px; }
+
+    /* Tool call block */
+    .tool-block {
+      background: #1a1f27;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--tool);
+      border-radius: 0 6px 6px 0;
+      margin: 6px 0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      overflow: hidden;
+    }
+    .tool-header {
+      background: #20252e;
+      padding: 4px 10px;
+      color: var(--tool);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tool-cmd { padding: 6px 10px; color: var(--prompt); }
+    .tool-output {
+      padding: 6px 10px;
+      color: var(--muted);
+      white-space: pre-wrap;
+      max-height: 240px;
+      overflow-y: auto;
+      border-top: 1px solid var(--border);
+    }
+    .tool-output.error { color: var(--error); }
+
+    /* Typing indicator */
+    .typing { display: flex; gap: 4px; align-items: center; padding: 6px 0; }
+    .typing-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--muted); animation: blink 1.2s infinite;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink { 0%,80%,100% { opacity:0.2 } 40% { opacity:1 } }
+
+    /* ── Input bar ── */
+    .input-bar {
+      display: flex; align-items: flex-end; gap: 8px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .input-prefix { color: var(--prompt); font-weight: 700; font-family: var(--font-mono); flex-shrink: 0; padding-bottom: 8px; user-select: none; }
+    #cmd-input {
+      flex: 1; background: #0d1117; border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-family: var(--font-mono);
+      font-size: 13px; padding: 8px 12px; outline: none;
+      resize: none; height: 38px; max-height: 120px; overflow-y: auto;
+      transition: border-color 0.2s;
+    }
+    #cmd-input:focus { border-color: var(--accent); }
+    #cmd-input::placeholder { color: #3d444d; }
+    .send-btn {
+      background: var(--accent); border: none; border-radius: 8px; color: #fff;
+      cursor: pointer; font-size: 13px; font-weight: 600;
+      padding: 8px 16px; height: 38px;
+      transition: background 0.2s; flex-shrink: 0;
+    }
+    .send-btn:hover { background: var(--accent-hover); }
+    .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .clear-btn {
+      background: none; border: 1px solid var(--border); border-radius: 8px;
+      color: var(--muted); cursor: pointer; font-size: 12px;
+      padding: 8px 10px; height: 38px; flex-shrink: 0;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .clear-btn:hover { border-color: var(--muted); color: var(--text); }
+
+    /* Mode-specific visibility */
+    .ai-only { display: none; }
+    .cli-only { display: block; }
+    body.ai-mode .ai-only { display: block; }
+    body.ai-mode .cli-only { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🐦</div>
+    <span class="logo-dz">DZ</span><span class="logo-sep">-</span><span class="logo-lark">Lark</span>
+  </div>
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-cli">CLI 模式</button>
+    <button class="mode-btn" id="btn-ai">✦ AI 对话</button>
+  </div>
+  <div class="spacer"></div>
+  <span id="status-label">未连接</span>
+  <div class="status-dot" id="status-dot"></div>
+</header>
+
+<div class="layout">
+
+  <!-- Sidebar -->
+  <aside>
+    <!-- CLI mode: quick commands -->
+    <div class="cli-only">
+      <div class="sidebar-title" style="padding:10px 14px 4px">快捷命令</div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">⚙️ 配置 & 认证</div>
+        <button class="cmd-btn" data-cmd="config init --new">config init --new</button>
+        <button class="cmd-btn" data-cmd="auth login --recommend">auth login</button>
+        <button class="cmd-btn" data-cmd="auth status">auth status</button>
+        <button class="cmd-btn" data-cmd="auth list">auth list</button>
+        <button class="cmd-btn" data-cmd="auth logout">auth logout</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">📅 日历</div>
+        <button class="cmd-btn" data-cmd="calendar +agenda">+agenda 今日日程</button>
+        <button class="cmd-btn" data-cmd="calendar --help">--help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">💬 消息</div>
+        <button class="cmd-btn" data-cmd="im --help">im --help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">📄 文档</div>
+        <button class="cmd-btn" data-cmd="docs --help">docs --help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">📊 多维表格</div>
+        <button class="cmd-btn" data-cmd="base --help">base --help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">📈 表格</div>
+        <button class="cmd-btn" data-cmd="sheets --help">sheets --help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">✅ 任务</div>
+        <button class="cmd-btn" data-cmd="task --help">task --help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">📧 邮箱</div>
+        <button class="cmd-btn" data-cmd="mail --help">mail --help</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">🔍 其他</div>
+        <button class="cmd-btn" data-cmd="--help">--help</button>
+        <button class="cmd-btn" data-cmd="schema">schema</button>
+      </div>
+    </div>
+
+    <!-- AI mode: example prompts -->
+    <div class="ai-only">
+      <div class="sidebar-title" style="padding:10px 14px 4px">示例提示</div>
+      <div class="chips-wrap">
+        <div class="ai-chip" data-prompt="我今天有哪些日程？">今日日程</div>
+        <div class="ai-chip" data-prompt="查看我的登录状态">查看登录状态</div>
+        <div class="ai-chip" data-prompt="列出我的任务清单">我的任务</div>
+        <div class="ai-chip" data-prompt="收件箱有哪些邮件？">查看邮件</div>
+        <div class="ai-chip" data-prompt="搜索文档：周报">搜索文档</div>
+        <div class="ai-chip" data-prompt="帮我创建一个标题为「测试文档」的文档，内容是「Hello World」">创建文档</div>
+        <div class="ai-chip" data-prompt="DZ-Lark 支持哪些命令？">查看命令列表</div>
+        <div class="ai-chip" data-prompt="查看多维表格的使用方法">多维表格帮助</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main area -->
+  <main>
+    <div id="output">
+      <!-- CLI welcome -->
+      <div class="cli-only">
+        <div style="margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <div style="width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,#1f6feb,#bc8cff);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 2px 10px #1f6feb55;">🐦</div>
+            <div>
+              <div style="font-size:20px;font-weight:800;letter-spacing:-0.3px;"><span style="color:var(--accent-hover)">DZ</span><span style="color:var(--border)">-</span><span style="color:var(--text)">Lark</span></div>
+              <div style="font-size:11px;color:var(--muted);">飞书智能控制台</div>
+            </div>
+          </div>
+        </div>
+        <div class="line info">CLI 模式：从左侧选择命令，或在下方直接输入子命令（无需 lark-cli 前缀）。</div>
+        <div class="line info">提示：上下箭头浏览历史 · Enter 执行 · 切换到「AI 对话」用自然语言操作飞书</div>
+      </div>
+      <!-- AI welcome -->
+      <div class="ai-only" id="ai-welcome">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <div style="width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,#1f6feb,#bc8cff);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 2px 10px #1f6feb55;">🐦</div>
+          <div>
+            <div style="font-size:20px;font-weight:800;letter-spacing:-0.3px;"><span style="color:var(--accent-hover)">DZ</span><span style="color:var(--border)">-</span><span style="color:var(--text)">Lark</span></div>
+            <div style="font-size:11px;color:var(--muted);">AI 飞书助手</div>
+          </div>
+        </div>
+        <div style="color:var(--muted);line-height:1.8;margin-bottom:12px;">
+          用自然语言告诉我你想做什么，我会自动调用 lark-cli 帮你完成。<br>
+          例如：<em style="color:var(--text)">「今天有哪些日程？」</em>、<em style="color:var(--text)">「给张三发一条消息说明天开会」</em>
+        </div>
+        <div style="color:var(--warn);font-size:12px;background:#2a2000;border:1px solid #4a3800;border-radius:6px;padding:8px 12px;">
+          ⚠ 需要先完成 lark-cli 认证（auth login）。Claude 凭证自动从 Claude Code 登录状态读取，无需额外设置。
+        </div>
+      </div>
+    </div>
+
+    <div class="input-bar">
+      <div class="input-prefix cli-only" style="font-size:12px;white-space:nowrap;">DZ-Lark $</div>
+      <div class="input-prefix ai-only" style="padding-bottom:8px;">✦</div>
+      <textarea id="cmd-input" rows="1"
+        placeholder="CLI 模式：输入子命令，如 auth status"
+        autocomplete="off" spellcheck="false"></textarea>
+      <button class="clear-btn" id="clear-btn">清空</button>
+      <button class="send-btn" id="run-btn">执行 ↵</button>
+    </div>
+  </main>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let mode = 'cli'; // 'cli' | 'ai'
+let cliHistory = [], cliHistIdx = -1;
+let busy = false;
+
+const output = document.getElementById('output');
+const input = document.getElementById('cmd-input');
+const runBtn = document.getElementById('run-btn');
+const clearBtn = document.getElementById('clear-btn');
+const statusDot = document.getElementById('status-dot');
+const statusLabel = document.getElementById('status-label');
+
+
+
+// ── Mode switching ─────────────────────────────────────────────────────────
+document.getElementById('btn-cli').addEventListener('click', () => setMode('cli'));
+document.getElementById('btn-ai').addEventListener('click', () => setMode('ai'));
+
+function setMode(m) {
+  mode = m;
+  document.body.classList.toggle('ai-mode', m === 'ai');
+  document.getElementById('btn-cli').classList.toggle('active', m === 'cli');
+  document.getElementById('btn-ai').classList.toggle('active', m === 'ai');
+  input.placeholder = m === 'ai'
+    ? '用自然语言告诉我你想做什么，如「今天有哪些日程？」'
+    : '输入子命令，如 auth status';
+  input.focus();
+}
+
+// ── Server health check ────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    await fetch('http://127.0.0.1:3799/', { method: 'GET', signal: AbortSignal.timeout(2000) });
+    statusDot.classList.add('connected');
+    statusLabel.textContent = '已连接';
+  } catch {
+    statusDot.classList.remove('connected');
+    statusLabel.textContent = '未连接';
+  }
+}
+checkHealth();
+setInterval(checkHealth, 6000);
+
+// ── CLI helpers ────────────────────────────────────────────────────────────
+function appendLine(text, cls) {
+  const d = document.createElement('div');
+  d.className = `line ${cls}`;
+  d.textContent = text;
+  output.appendChild(d);
+  scrollBottom();
+  return d;
+}
+
+// ── AI helpers ─────────────────────────────────────────────────────────────
+function appendUserMsg(text) {
+  removeWelcome();
+  const d = document.createElement('div');
+  d.className = 'msg';
+  d.innerHTML = `<div class="msg-user">${escHtml(text)}</div>`;
+  output.appendChild(d);
+  scrollBottom();
+}
+
+function createAiMsg() {
+  removeWelcome();
+  const wrap = document.createElement('div');
+  wrap.className = 'msg';
+  const content = document.createElement('div');
+  content.className = 'msg-ai-content';
+  wrap.appendChild(content);
+
+  // typing indicator
+  const typing = document.createElement('div');
+  typing.className = 'typing';
+  typing.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+  wrap.appendChild(typing);
+
+  output.appendChild(wrap);
+  scrollBottom();
+  return { wrap, content, typing };
+}
+
+function appendToAiMsg(content, textDelta) {
+  content.typing && (content.typing.style.display = 'none');
+  let p = content.content._currentP;
+  if (!p) {
+    p = document.createElement('p');
+    content.content.appendChild(p);
+    content.content._currentP = p;
+  }
+  p.textContent += textDelta;
+  scrollBottom();
+}
+
+function finalizeAiMsg({ wrap, content, typing }) {
+  typing.remove();
+  if (!content.textContent.trim()) {
+    // nothing was written
+  }
+}
+
+function appendToolBlock(cmd, reason) {
+  removeWelcome();
+  const block = document.createElement('div');
+  block.className = 'tool-block';
+  block.innerHTML = `
+    <div class="tool-header">
+      <span>⚙</span>
+      <span>执行命令${reason ? ' — ' + escHtml(reason) : ''}</span>
+    </div>
+    <div class="tool-cmd">DZ-Lark $ ${escHtml(cmd)}</div>
+    <div class="tool-output" id="tool-out-${Date.now()}">运行中…</div>
+  `;
+  output.appendChild(block);
+  scrollBottom();
+  return block.querySelector('.tool-output');
+}
+
+function removeWelcome() {
+  const w = document.getElementById('ai-welcome');
+  if (w) w.remove();
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function scrollBottom() {
+  output.scrollTop = output.scrollHeight;
+}
+
+// ── CLI execution ──────────────────────────────────────────────────────────
+async function runCli(cmd) {
+  if (!cmd.trim() || busy) return;
+  busy = true;
+  runBtn.disabled = true;
+
+  appendLine(`DZ-Lark $ ${cmd}`, 'prompt');
+
+  try {
+    const resp = await fetch('http://127.0.0.1:3799/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command: cmd }),
+    });
+
+    if (!resp.ok) { appendLine(`服务器错误: ${await resp.text()}`, 'error-line'); return; }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split('\n');
+      buf = parts.pop();
+      for (const line of parts) {
+        const cls = line.startsWith('Error') || line.includes('[Exit code:') ? 'error-line' : 'output';
+        appendLine(line, cls);
+      }
+    }
+    if (buf) appendLine(buf, buf.startsWith('Error') ? 'error-line' : 'output');
+  } catch (e) {
+    appendLine(`连接失败: ${e.message}`, 'error-line');
+    appendLine('请确保后端运行: node web-ui/server.js', 'info');
+  } finally {
+    busy = false;
+    runBtn.disabled = false;
+    input.focus();
+  }
+}
+
+// ── AI chat execution ──────────────────────────────────────────────────────
+async function runAI(userMsg) {
+  if (!userMsg.trim() || busy) return;
+  busy = true;
+  runBtn.disabled = true;
+
+  appendUserMsg(userMsg);
+
+  const aiMsg = createAiMsg();
+  let currentToolOut = null;
+
+  try {
+    const resp = await fetch('http://127.0.0.1:3799/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: userMsg }),
+    });
+
+    if (!resp.ok) {
+      finalizeAiMsg(aiMsg);
+      const errWrap = document.createElement('div');
+      errWrap.className = 'line error-line';
+      errWrap.textContent = `服务器错误: ${await resp.text()}`;
+      output.appendChild(errWrap);
+      return;
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+
+      const lines = buf.split('\n');
+      buf = lines.pop();
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let event;
+        try { event = JSON.parse(line.slice(6)); } catch { continue; }
+
+        switch (event.type) {
+          case 'text':
+            aiMsg.typing.style.display = 'none';
+            if (!aiMsg.content._currentP) {
+              aiMsg.content._currentP = document.createElement('p');
+              aiMsg.content.appendChild(aiMsg.content._currentP);
+            }
+            aiMsg.content._currentP.textContent += event.text;
+            // Start new paragraph on double newline
+            if (event.text.includes('\n\n')) {
+              aiMsg.content._currentP = null;
+            }
+            scrollBottom();
+            break;
+
+          case 'status':
+            // Update typing indicator text
+            aiMsg.typing.querySelector('.typing-dot')?.parentElement &&
+              (aiMsg.typing.title = event.text);
+            break;
+
+          case 'tool_call':
+            aiMsg.content._currentP = null;
+            currentToolOut = appendToolBlock(event.command, event.reason);
+            break;
+
+          case 'tool_result':
+            if (currentToolOut) {
+              currentToolOut.textContent = event.output || '(无输出)';
+              if (!event.ok) currentToolOut.classList.add('error');
+              currentToolOut = null;
+            }
+            break;
+
+          case 'error':
+            finalizeAiMsg(aiMsg);
+            const errDiv = document.createElement('div');
+            errDiv.style.cssText = 'color:var(--error);padding:8px 12px;background:#2a0000;border:1px solid #4a0000;border-radius:6px;margin:6px 0;';
+            errDiv.textContent = event.text;
+            output.appendChild(errDiv);
+            scrollBottom();
+            break;
+
+          case 'done':
+            // New paragraph for next AI turn
+            aiMsg.content._currentP = null;
+            break;
+        }
+      }
+    }
+
+    finalizeAiMsg(aiMsg);
+  } catch (e) {
+    finalizeAiMsg(aiMsg);
+    const errDiv = document.createElement('div');
+    errDiv.className = 'line error-line';
+    errDiv.textContent = `连接失败: ${e.message}`;
+    output.appendChild(errDiv);
+  } finally {
+    busy = false;
+    runBtn.disabled = false;
+    input.focus();
+  }
+}
+
+// ── Input handling ─────────────────────────────────────────────────────────
+function submit() {
+  const val = input.value.trim();
+  if (!val) return;
+  if (mode === 'cli') {
+    cliHistory.unshift(val);
+    if (cliHistory.length > 100) cliHistory.pop();
+    cliHistIdx = -1;
+    runCli(val);
+  } else {
+    runAI(val);
+  }
+  input.value = '';
+  autoResize();
+}
+
+function autoResize() {
+  input.style.height = '38px';
+  input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+}
+
+input.addEventListener('input', autoResize);
+
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    submit();
+    return;
+  }
+  if (mode === 'cli') {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!cliHistory.length) return;
+      cliHistIdx = Math.min(cliHistIdx + 1, cliHistory.length - 1);
+      input.value = cliHistory[cliHistIdx];
+      setTimeout(() => input.setSelectionRange(input.value.length, input.value.length), 0);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (cliHistIdx <= 0) { cliHistIdx = -1; input.value = ''; return; }
+      cliHistIdx--;
+      input.value = cliHistory[cliHistIdx];
+    }
+  }
+});
+
+runBtn.addEventListener('click', submit);
+
+clearBtn.addEventListener('click', () => {
+  // Keep welcome elements, remove user content
+  output.innerHTML = '';
+  if (mode === 'cli') {
+    appendLine('终端已清空', 'info');
+  }
+});
+
+// CLI sidebar buttons
+document.querySelectorAll('.cmd-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (busy) return;
+    const cmd = btn.dataset.cmd;
+    input.value = cmd;
+    runCli(cmd);
+    input.value = '';
+  });
+});
+
+// AI prompt chips
+document.querySelectorAll('.ai-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    if (busy) return;
+    const prompt = chip.dataset.prompt;
+    input.value = prompt;
+    runAI(prompt);
+    input.value = '';
+  });
+});
+
+input.focus();
+</script>
+</body>
+</html>
